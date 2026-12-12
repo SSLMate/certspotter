@@ -1,5 +1,8 @@
 # Change Log
 
+## v0.26.4 (2026-12-12)
+- Fix broken test case.
+
 ## v0.26.3 (2026-12-12)
 - Fix low-impact security vulnerabilities in a dependency.
 
