@@ -1,5 +1,8 @@
 # Change Log
 
+## v0.26.3 (2026-12-12)
+- Fix low-impact security vulnerabilities in a dependency.
+
 ## v0.26.2 (2026-10-29)
 - Add v0.26.1 changelog entry that was mistakenly excluded from the release.
 
