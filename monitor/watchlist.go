@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"golang.org/x/net/idna"
 	"io"
+	"net/netip"
 	"software.sslmate.com/src/certspotter"
 	"strings"
 )
@@ -21,6 +22,7 @@ import (
 type WatchItem struct {
 	domain       []string
 	acceptSuffix bool
+	network      netip.Prefix // valid if the item is an IP address or a CIDR block, in which case domain is unused
 }
 
 type WatchList []WatchItem
@@ -39,6 +41,12 @@ func ParseWatchItem(str string) (WatchItem, error) {
 		default:
 			return WatchItem{}, fmt.Errorf("unknown parameter %q", field)
 		}
+	}
+
+	if network, ok, err := parseWatchNetwork(domain); err != nil {
+		return WatchItem{}, err
+	} else if ok {
+		return WatchItem{network: network}, nil
 	}
 
 	if domain == "." {
@@ -65,6 +73,33 @@ func ParseWatchItem(str string) (WatchItem, error) {
 	}, nil
 }
 
+// parseWatchNetwork parses an IP address ("192.0.2.1", "2001:db8::1") or a CIDR block
+// ("192.0.2.0/24", "2001:db8::/32").  ok is false if str is neither, and hence a DNS name.
+func parseWatchNetwork(str string) (network netip.Prefix, ok bool, err error) {
+	if strings.Contains(str, "/") {
+		network, err := netip.ParsePrefix(str)
+		if err != nil {
+			return netip.Prefix{}, false, fmt.Errorf("invalid CIDR block %q", str)
+		}
+		if network.Addr().Is4In6() {
+			return netip.Prefix{}, false, fmt.Errorf("invalid CIDR block %q (write IPv4 blocks in IPv4 notation)", str)
+		}
+		if network != network.Masked() {
+			return netip.Prefix{}, false, fmt.Errorf("invalid CIDR block %q (host bits are set; did you mean %s?)", str, network.Masked())
+		}
+		return network, true, nil
+	}
+	addr, err := netip.ParseAddr(str)
+	if err != nil {
+		return netip.Prefix{}, false, nil
+	}
+	if addr.Zone() != "" {
+		return netip.Prefix{}, false, fmt.Errorf("invalid IP address %q (zones are not allowed)", str)
+	}
+	addr = addr.Unmap()
+	return netip.PrefixFrom(addr, addr.BitLen()), true, nil
+}
+
 func ReadWatchList(reader io.Reader) (WatchList, error) {
 	items := make(WatchList, 0, 50)
 	scanner := bufio.NewScanner(reader)
@@ -85,6 +120,12 @@ func ReadWatchList(reader io.Reader) (WatchList, error) {
 }
 
 func (item WatchItem) String() string {
+	if item.network.IsValid() {
+		if item.network.IsSingleIP() {
+			return item.network.Addr().String()
+		}
+		return item.network.String()
+	}
 	if item.acceptSuffix {
 		return "." + strings.Join(item.domain, ".")
 	} else {
@@ -92,7 +133,14 @@ func (item WatchItem) String() string {
 	}
 }
 
+func (item WatchItem) matchesIPAddress(ipaddr netip.Addr) bool {
+	return item.network.Contains(ipaddr) // false if the item is a DNS name
+}
+
 func (item WatchItem) matchesDNSName(dnsName []string) bool {
+	if item.network.IsValid() {
+		return false
+	}
 	watchDomain := item.domain
 	for len(dnsName) > 0 && len(watchDomain) > 0 {
 		certLabel := dnsName[len(dnsName)-1]
@@ -124,7 +172,18 @@ func (list WatchList) Matches(identifiers *certspotter.Identifiers) (bool, Watch
 	for i, dnsName := range identifiers.DNSNames {
 		dnsNames[i] = strings.Split(dnsName, ".")
 	}
+	ipAddrs := make([]netip.Addr, 0, len(identifiers.IPAddrs))
+	for _, ipaddr := range identifiers.IPAddrs {
+		if addr, ok := netip.AddrFromSlice(ipaddr); ok {
+			ipAddrs = append(ipAddrs, addr.Unmap())
+		}
+	}
 	for _, item := range list {
+		for _, ipaddr := range ipAddrs {
+			if item.matchesIPAddress(ipaddr) {
+				return true, item
+			}
+		}
 		for _, dnsName := range dnsNames {
 			if item.matchesDNSName(dnsName) {
 				return true, item

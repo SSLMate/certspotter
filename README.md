@@ -36,6 +36,8 @@ The following instructions require you to have [Go version 1.21 or higher](https
    one per line.  To monitor an entire domain tree (including the domain itself
    and all sub-domains) prefix the domain name with a dot (e.g. `.example.com`).
    To monitor a single DNS name only, do not prefix the name with a dot.
+   To monitor IP addresses, write an address (e.g. `192.0.2.1`) or a CIDR block
+   (e.g. `2001:db8::/32`).
 
 3. Place one or more email addresses in the `$HOME/.certspotter/email_recipients`
    file (one per line), and/or place one or more executable scripts in the
