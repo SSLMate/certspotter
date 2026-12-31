@@ -110,10 +110,12 @@ You can use Cert Spotter to detect:
 
 -watchlist *PATH*
 
-:   File containing DNS names to monitor, one per line.  To monitor an entire
-    domain namespace (including the domain itself and all sub-domains) prefix
-    the domain name with a dot (e.g. ".example.com").  To monitor a single DNS
-    name only, do not prefix the name with a dot.
+:   File containing DNS names, IP addresses, and CIDR blocks to monitor, one
+    per line.  To monitor an entire domain namespace (including the domain
+    itself and all sub-domains) prefix the domain name with a dot (e.g.
+    ".example.com").  To monitor a single DNS name only, do not prefix the
+    name with a dot.  IP addresses and CIDR blocks (e.g. "192.0.2.1",
+    "2001:db8::/32") only match IP addresses in certificates.
     
     Defaults to `$CERTSPOTTER_CONFIG_DIR/watchlist`, which is
     "~/.certspotter/watchlist" by default.
